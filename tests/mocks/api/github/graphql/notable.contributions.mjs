@@ -1,36 +1,24 @@
 /**Mocked data */
-export default function({faker, query, login = faker.internet.userName()}) {
+export default function({faker}) {
   console.debug("metrics/compute/mocks > mocking graphql api result > notable/contributions")
-  return /after: "MOCKED_CURSOR"/m.test(query)
-    ? ({
-      user: {
-        repositoriesContributedTo: {
-          edges: [],
-        },
+  const login = faker.internet.userName()
+  const repository = {
+    isInOrganization: true,
+    owner: {login, avatarUrl: null},
+    nameWithOwner: `${login}/${faker.lorem.slug()}`,
+    stargazers: {totalCount: faker.number.int(1000)},
+    watchers: {totalCount: faker.number.int(1000)},
+    forks: {totalCount: faker.number.int(1000)},
+    issues: {totalCount: faker.number.int(1000)},
+    pullRequests: {totalCount: faker.number.int(1000)},
+  }
+  return {
+    user: {
+      contributionsCollection: {
+        commitContributionsByRepository: [{repository}],
+        issueContributionsByRepository: [{repository}],
+        pullRequestContributionsByRepository: [{repository}],
       },
-    })
-    : ({
-      user: {
-        repositoriesContributedTo: {
-          edges: [
-            {
-              cursor: "MOCKED_CURSOR",
-              node: {
-                isInOrganization: true,
-                owner: {
-                  login: faker.internet.userName(),
-                  avatarUrl: null,
-                },
-                nameWithOwner: `${faker.internet.userName()}/${faker.lorem.slug()}`,
-                stargazers: {totalCount: faker.number.int(1000)},
-                watchers: {totalCount: faker.number.int(1000)},
-                forks: {totalCount: faker.number.int(1000)},
-                issues: {totalCount: faker.number.int(1000)},
-                pullRequests: {totalCount: faker.number.int(1000)},
-              },
-            },
-          ],
-        },
-      },
-    })
+    },
+  }
 }

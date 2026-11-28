@@ -1,7 +1,0 @@
-query NotableContributionsFallback {
-  user(login: "$login") {
-    contributionsCollection$range {
-      $contributions
-    }
-  }
-}

@@ -9,7 +9,7 @@ test("request reliability helpers retry and bound concurrency", () => {
   expect(result.status).toBe(0)
 })
 
-test("notable contributions tolerate GitHub repository resource limits", () => {
+test("notable contributions split date ranges on timeouts and resource limits", () => {
   const result = spawnSync(process.execPath, [path.join(__dirname, "notable.resource-limit.cases.mjs")], {encoding: "utf8"})
   if (result.status !== 0)
     console.error(result.stdout, result.stderr)

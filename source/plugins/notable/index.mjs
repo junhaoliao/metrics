@@ -21,42 +21,21 @@ export default async function({login, q, imports, rest, graphql, data, account, 
     let {filter, skipped, repositories, types, from, indepth, self} = imports.metadata.plugins.notable.inputs({data, account, q})
     skipped.push(...data.shared["repositories.skipped"])
 
-    //Iterate through contributed repositories
-    let contributions = []
-    {
-      let cursor = null
-      let pushed = 0
-      do {
-        console.debug(`metrics/compute/${login}/plugins > notable > retrieving contributed repositories after ${cursor}`)
-        let response
-        try {
-          response = await graphql(queries.notable.contributions({login, types: types.map(x => x.toLocaleUpperCase()).join(", "), after: cursor ? `after: "${cursor}"` : "", self, repositories: data.shared["repositories.batch"] || 100}))
-        }
-        catch (error) {
-          if (isGraphqlResourceLimit(error)) {
-            console.debug(`metrics/compute/${login}/plugins > notable > repositoriesContributedTo is unavailable due to GitHub query resource limits, loading bounded contribution collections`)
-            const nodes = await loadContributedRepositories({login, graphql, query: queries.notable["contributions.fallback"], types, createdAt: data.user.createdAt})
-            response = {user: {repositoriesContributedTo: {edges: nodes.map(node => ({node}))}}}
-          }
-          else {
-            throw error
-          }
-        }
-        const {user: {repositoriesContributedTo: {edges}}} = response
-        cursor = edges?.[edges?.length - 1]?.cursor
-        edges
-          .filter(({node}) => self || (node.owner.login.toLocaleLowerCase() !== login.toLocaleLowerCase()))
-          .filter(({node}) => imports.filters.repo(node, skipped))
-          .filter(({node}) => ({all: true, organization: node.isInOrganization, user: !node.isInOrganization}[from]))
-          .filter(({node}) => imports.filters.github(filter, {name: node.nameWithOwner, user: node.owner.login, stars: node.stargazers.totalCount, watchers: node.watchers.totalCount, forks: node.forks.totalCount}))
-          .map(({node}) => contributions.push({handle: node.nameWithOwner, stars: node.stargazers.totalCount, issues: node.issues.totalCount, pulls: node.pullRequests.totalCount, organization: node.isInOrganization, avatarUrl: node.owner.avatarUrl}))
-        pushed = edges.length
-      }
-      while ((pushed) && (cursor))
-    }
-
-    //Set contributions
-    contributions = await Promise.all(contributions.map(async ({handle, stars, issues, pulls, avatarUrl, organization}) => ({name: handle.split("/").shift(), handle, stars, issues, pulls, avatar: await imports.imgb64(avatarUrl), organization})))
+    const nodes = await loadContributedRepositories({login, graphql, query: queries.notable.contributions, types, createdAt: data.user.createdAt})
+    let contributions = await Promise.all(nodes
+      .filter(node => self || (node.owner.login.toLocaleLowerCase() !== login.toLocaleLowerCase()))
+      .filter(node => imports.filters.repo(node, skipped))
+      .filter(node => ({all: true, organization: node.isInOrganization, user: !node.isInOrganization}[from]))
+      .filter(node => imports.filters.github(filter, {name: node.nameWithOwner, user: node.owner.login, stars: node.stargazers.totalCount, watchers: node.watchers.totalCount, forks: node.forks.totalCount}))
+      .map(async node => ({
+        name: node.owner.login,
+        handle: node.nameWithOwner,
+        stars: node.stargazers.totalCount,
+        issues: node.issues.totalCount,
+        pulls: node.pullRequests.totalCount,
+        avatar: await imports.imgb64(node.owner.avatarUrl),
+        organization: node.isInOrganization,
+      })))
     console.debug(`metrics/compute/${login}/plugins > notable > found ${contributions.length} notable contributions`)
 
     //Indepth
@@ -204,7 +183,9 @@ async function loadContributionRange({login, graphql, query, types, from, to}) {
   }
   catch (error) {
     const duration = to.getTime() - from.getTime()
-    if (((!isGraphqlResourceLimit(error)) && (error?.code !== "METRICS_NOTABLE_RESPONSE_LIMIT")) || (duration < 2 * 24 * 60 * 60 * 1000))
+    const timeout = [502, 504].includes(error?.status)
+    const split = timeout || isGraphqlResourceLimit(error) || error?.code === "METRICS_NOTABLE_RESPONSE_LIMIT"
+    if (!split || duration < 2 * 24 * 60 * 60 * 1000)
       throw error
     const midpoint = new Date(from.getTime() + Math.ceil(duration / 2))
     console.debug(`metrics/compute/${login}/plugins > notable > contribution range was rejected or full, splitting at "${midpoint.toISOString()}"`)
